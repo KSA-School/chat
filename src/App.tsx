@@ -12,6 +12,7 @@ import {
 import {
   getRedirectResult,
   onAuthStateChanged,
+  signInWithPopup,
   signInWithRedirect,
   signOut,
   type User,
@@ -2191,14 +2192,19 @@ export default function App() {
     setIsSigningIn(true);
     setAuthError(null);
     try {
-      // Full-page redirect is more reliable than a popup on iOS Safari/mobile
-      // Chrome, where popup and third-party storage policies are stricter.
-      await signInWithRedirect(auth, googleProvider, browserPopupRedirectResolver);
+      // With the default *.firebaseapp.com authDomain on Cloudflare, popup
+      // avoids the cross-site redirect helper storage problem. Redirect remains
+      // available in the explicit fallback below when a popup is blocked.
+      await signInWithPopup(auth, googleProvider, browserPopupRedirectResolver);
     } catch (error) {
       const code =
         error && typeof error === 'object' && 'code' in error
           ? String((error as {code?: unknown}).code)
           : '';
+      if (code === 'auth/popup-blocked') {
+        await signInWithRedirect(auth, googleProvider, browserPopupRedirectResolver).catch(() => {});
+        return;
+      }
       if (code !== 'auth/popup-closed-by-user') {
         setAuthError('সাইন ইন করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।');
       }
