@@ -1,0 +1,6 @@
+{
+  "name": "চ্যাট",
+  "description": "হোয়াটসঅ্যাপের মতো টেক্সট ও ছবি পাঠানোর সহজ চ্যাট ইন্টারফেস।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,446 @@
+{
+  "entities": {
+    "UserState": {
+      "title": "UserState",
+      "description": "Lightweight non-PII pointer to the user's currently active 2-person chat room.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "activeRoomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "updatedAt"]
+    },
+    "ChatRoom": {
+      "title": "ChatRoom",
+      "description": "Metadata document for a private 2-account real-time chat room paired exclusively with the fixed host email.",
+      "type": "object",
+      "properties": {
+        "creatorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hostEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 128
+        },
+        "guestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "guestName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "memberCount": {
+          "type": "number"
+        },
+        "maxMembers": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["creatorId", "hostEmail", "guestId", "memberCount", "maxMembers", "createdAt", "updatedAt"]
+    },
+    "RoomMember": {
+      "title": "RoomMember",
+      "description": "Non-PII membership record tying an authenticated UID to a chat room with role, synced profile, and live typing status.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "member"]
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "avatarDataUrl": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 150000
+        },
+        "isTyping": {
+          "type": "boolean"
+        },
+        "typingUpdatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "isOnline": {
+          "type": "boolean"
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["roomId", "userId", "role", "displayName", "joinedAt"]
+    },
+    "RoomMessage": {
+      "title": "RoomMessage",
+      "description": "Compact real-time chat message shared between verified members of a ChatRoom.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "text": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 4000
+        },
+        "hasImage": {
+          "type": "boolean"
+        },
+        "imageName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "edited": {
+          "type": "boolean"
+        },
+        "ownerReaction": {
+          "type": "string",
+          "enum": ["👍", "❤️", "😂", "😮", "😢", "🙏"]
+        },
+        "memberReaction": {
+          "type": "string",
+          "enum": ["👍", "❤️", "😂", "😮", "😢", "🙏"]
+        },
+        "replyTo": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[a-zA-Z0-9_\\-]+$"
+            },
+            "senderId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[a-zA-Z0-9_\\-]+$"
+            },
+            "senderName": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "text": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 200
+            },
+            "hasImage": {
+              "type": "boolean"
+            }
+          },
+          "required": ["id"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["roomId", "senderId", "senderName", "hasImage", "createdAt", "updatedAt"]
+    },
+    "RoomMessageMedia": {
+      "title": "RoomMessageMedia",
+      "description": "Immutable compressed image payload paired atomically with a RoomMessage document.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "messageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dataUrl": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 700000
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": ["image/jpeg", "image/png", "image/webp", "image/gif"]
+        },
+        "imageName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["roomId", "senderId", "messageId", "dataUrl", "mimeType", "createdAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Legacy single-user chat message document.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 4000
+        },
+        "hasImage": {
+          "type": "boolean"
+        },
+        "imageName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "reaction": {
+          "type": "string",
+          "enum": ["👍", "❤️", "😂", "😮", "😢", "🙏"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "hasImage", "createdAt", "updatedAt"]
+    },
+    "MessageMedia": {
+      "title": "MessageMedia",
+      "description": "Legacy single-user compressed image payload.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "messageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dataUrl": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 700000
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": ["image/jpeg", "image/png", "image/webp", "image/gif"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "messageId", "dataUrl", "mimeType", "createdAt"]
+    },
+    "RoomTheme": {
+      "title": "RoomTheme",
+      "description": "Shared chat room wallpaper theme and zoom scale synced between room members.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "settingId": {
+          "type": "string",
+          "enum": ["theme"]
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "wallpaper": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 480000
+        },
+        "scale": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["roomId", "settingId", "updatedBy", "wallpaper", "scale", "updatedAt"]
+    },
+    "RoomProfileAlias": {
+      "title": "RoomProfileAlias",
+      "description": "Shared custom name and avatar for the host account in a room, editable by either member even before host joins.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "settingId": {
+          "type": "string",
+          "enum": ["hostAlias"]
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "avatarDataUrl": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 150000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["roomId", "settingId", "updatedBy", "displayName", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserState" },
+      "description": "Private user state pointing to the active paired chat room (no PII)."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/ChatRoom" },
+      "description": "Private 2-member real-time chat room metadata."
+    },
+    "/rooms/{roomId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/RoomMember" },
+      "description": "Membership records with synced profile (name, avatar) and live typing indicator."
+    },
+    "/rooms/{roomId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/RoomTheme" },
+      "description": "Shared room settings including wallpaper theme and editable host display profile alias."
+    },
+    "/rooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/RoomMessage" },
+      "description": "Shared real-time chat messages supporting text editing, reactions, and replies."
+    },
+    "/rooms/{roomId}/messageMedia/{messageId}": {
+      "schema": { "$ref": "#/entities/RoomMessageMedia" },
+      "description": "Immutable compressed image payloads shared inside a paired room."
+    },
+    "/users/{userId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Legacy single-user private messages preserved for backward compatibility."
+    },
+    "/users/{userId}/messageMedia/{messageId}": {
+      "schema": { "$ref": "#/entities/MessageMedia" },
+      "description": "Legacy single-user image payloads preserved for backward compatibility."
+    }
+  }
+}

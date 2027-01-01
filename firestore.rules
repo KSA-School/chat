@@ -1,0 +1,535 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isHostEmail() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'r25427467@gmail.com';
+    }
+
+    function isValidReaction(val) {
+      return val is string && val in ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+    }
+
+    function isRoomMember(roomId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid));
+    }
+
+    function getMemberRole(roomId) {
+      return get(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid)).data.role;
+    }
+
+    function isRoomOwner(roomId) {
+      return isRoomMember(roomId) && getMemberRole(roomId) == 'owner';
+    }
+
+    function isRoomPartner(roomId) {
+      return isRoomMember(roomId) && getMemberRole(roomId) == 'member';
+    }
+
+    function isValidReplyTo(reply) {
+      return reply is map
+        && reply.keys().hasAll(['id'])
+        && reply.keys().hasOnly(['id', 'senderId', 'senderName', 'text', 'hasImage'])
+        && isValidId(reply.id)
+        && (!('senderId' in reply) || isValidId(reply.senderId))
+        && (!('senderName' in reply) || (reply.senderName is string && reply.senderName.size() >= 1 && reply.senderName.size() <= 80))
+        && (!('text' in reply) || (reply.text is string && reply.text.size() <= 200))
+        && (!('hasImage' in reply) || reply.hasImage is bool);
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserState(data, userId) {
+      return data.keys().hasAll(['ownerId', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'activeRoomId', 'displayName', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && (!('activeRoomId' in data) || isValidId(data.activeRoomId))
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 80))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoom(data) {
+      return data.keys().hasAll(['creatorId', 'hostEmail', 'guestId', 'memberCount', 'maxMembers', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['creatorId', 'hostEmail', 'guestId', 'guestName', 'memberCount', 'maxMembers', 'createdAt', 'updatedAt'])
+        && isValidId(data.creatorId)
+        && data.hostEmail is string
+        && data.hostEmail == 'r25427467@gmail.com'
+        && isValidId(data.guestId)
+        && (!('guestName' in data) || (data.guestName is string && data.guestName.size() >= 1 && data.guestName.size() <= 80))
+        && data.memberCount is int
+        && data.maxMembers is int
+        && data.maxMembers == 2
+        && data.memberCount >= 1
+        && data.memberCount <= data.maxMembers
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoomMember(data, roomId, memberId) {
+      return data.keys().hasAll(['roomId', 'userId', 'role', 'displayName', 'joinedAt'])
+        && data.keys().hasOnly(['roomId', 'userId', 'role', 'displayName', 'avatarDataUrl', 'isTyping', 'typingUpdatedAt', 'isOnline', 'lastSeenAt', 'updatedAt', 'joinedAt'])
+        && isValidId(data.roomId)
+        && data.roomId == roomId
+        && isValidId(data.userId)
+        && data.userId == memberId
+        && data.role is string
+        && data.role in ['owner', 'member']
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 80
+        && (!('avatarDataUrl' in data) || (data.avatarDataUrl is string && data.avatarDataUrl.size() >= 20 && data.avatarDataUrl.size() <= 150000 && data.avatarDataUrl[0:11] == 'data:image/'))
+        && (!('isTyping' in data) || data.isTyping is bool)
+        && (!('typingUpdatedAt' in data) || data.typingUpdatedAt is timestamp)
+        && (!('isOnline' in data) || data.isOnline is bool)
+        && (!('lastSeenAt' in data) || data.lastSeenAt is timestamp)
+        && (!('updatedAt' in data) || data.updatedAt is timestamp)
+        && data.joinedAt is timestamp;
+    }
+
+    function isValidRoomMessage(data, roomId) {
+      return data.keys().hasAll(['roomId', 'senderId', 'senderName', 'hasImage', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['roomId', 'senderId', 'senderName', 'text', 'hasImage', 'imageName', 'edited', 'ownerReaction', 'memberReaction', 'replyTo', 'createdAt', 'updatedAt'])
+        && isValidId(data.roomId)
+        && data.roomId == roomId
+        && isValidId(data.senderId)
+        && data.senderName is string
+        && data.senderName.size() >= 1
+        && data.senderName.size() <= 80
+        && data.hasImage is bool
+        && (!('text' in data) || (data.text is string && data.text.size() <= 4000))
+        && (!('imageName' in data) || (data.imageName is string && data.imageName.size() >= 1 && data.imageName.size() <= 200))
+        && (!('edited' in data) || data.edited is bool)
+        && (!('ownerReaction' in data) || isValidReaction(data.ownerReaction))
+        && (!('memberReaction' in data) || isValidReaction(data.memberReaction))
+        && (!('replyTo' in data) || isValidReplyTo(data.replyTo))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (data.hasImage == true || ('text' in data && data.text.size() >= 1));
+    }
+
+    function isValidRoomMedia(data, roomId, messageId) {
+      return data.keys().hasAll(['roomId', 'senderId', 'messageId', 'dataUrl', 'mimeType', 'createdAt'])
+        && data.keys().hasOnly(['roomId', 'senderId', 'messageId', 'dataUrl', 'mimeType', 'imageName', 'createdAt'])
+        && isValidId(data.roomId)
+        && data.roomId == roomId
+        && isValidId(data.senderId)
+        && isValidId(data.messageId)
+        && data.messageId == messageId
+        && data.dataUrl is string
+        && data.dataUrl.size() >= 20
+        && data.dataUrl.size() <= 700000
+        && data.dataUrl[0:11] == 'data:image/'
+        && data.mimeType is string
+        && data.mimeType in ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+        && (!('imageName' in data) || (data.imageName is string && data.imageName.size() >= 1 && data.imageName.size() <= 200))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRoomTheme(data, roomId, settingId) {
+      return data.keys().hasAll(['roomId', 'settingId', 'updatedBy', 'wallpaper', 'scale', 'updatedAt'])
+        && data.keys().hasOnly(['roomId', 'settingId', 'updatedBy', 'wallpaper', 'scale', 'updatedAt'])
+        && isValidId(data.roomId)
+        && data.roomId == roomId
+        && isValidId(data.settingId)
+        && data.settingId == 'theme'
+        && data.settingId == settingId
+        && isValidId(data.updatedBy)
+        && data.updatedBy == request.auth.uid
+        && data.wallpaper is string
+        && (
+          data.wallpaper == ''
+          || (data.wallpaper.size() >= 20 && data.wallpaper.size() <= 480000 && data.wallpaper[0:11] == 'data:image/')
+        )
+        && data.scale is int
+        && data.scale >= 40
+        && data.scale <= 240
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoomProfileAlias(data, roomId, settingId) {
+      return data.keys().hasAll(['roomId', 'settingId', 'updatedBy', 'displayName', 'updatedAt'])
+        && data.keys().hasOnly(['roomId', 'settingId', 'updatedBy', 'displayName', 'avatarDataUrl', 'updatedAt'])
+        && isValidId(data.roomId)
+        && data.roomId == roomId
+        && isValidId(data.settingId)
+        && data.settingId == 'hostAlias'
+        && data.settingId == settingId
+        && isValidId(data.updatedBy)
+        && data.updatedBy == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 80
+        && (!('avatarDataUrl' in data) || (data.avatarDataUrl is string && data.avatarDataUrl.size() >= 20 && data.avatarDataUrl.size() <= 150000 && data.avatarDataUrl[0:11] == 'data:image/'))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLegacyMessage(data, userId) {
+      return data.keys().hasAll(['ownerId', 'hasImage', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'text', 'hasImage', 'imageName', 'reaction', 'replyTo', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.hasImage is bool
+        && (!('text' in data) || (data.text is string && data.text.size() <= 4000))
+        && (!('imageName' in data) || (data.imageName is string && data.imageName.size() >= 1 && data.imageName.size() <= 200))
+        && (!('reaction' in data) || isValidReaction(data.reaction))
+        && (!('replyTo' in data) || isValidReplyTo(data.replyTo))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (data.hasImage == true || ('text' in data && data.text.size() >= 1));
+    }
+
+    function isValidLegacyMedia(data, userId, messageId) {
+      return data.keys().hasAll(['ownerId', 'messageId', 'dataUrl', 'mimeType', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'messageId', 'dataUrl', 'mimeType', 'imageName', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.messageId)
+        && data.messageId == messageId
+        && data.dataUrl is string
+        && data.dataUrl.size() >= 20
+        && data.dataUrl.size() <= 700000
+        && data.dataUrl[0:11] == 'data:image/'
+        && data.mimeType is string
+        && data.mimeType in ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+        && (!('imageName' in data) || (data.imageName is string && data.imageName.size() >= 1 && data.imageName.size() <= 200))
+        && data.createdAt is timestamp;
+    }
+
+    // --- Private User Active-Room Pointer (No PII) ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId) && existing().ownerId == request.auth.uid;
+      allow list: if false;
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserState(incoming(), userId)
+        && incoming().updatedAt == request.time
+        && (!('activeRoomId' in incoming()) || isRoomMember(incoming().activeRoomId) || existsAfter(/databases/$(database)/documents/rooms/$(incoming().activeRoomId)/members/$(request.auth.uid)));
+
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserState(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['activeRoomId', 'displayName', 'updatedAt'])
+        && (!('activeRoomId' in incoming()) || isRoomMember(incoming().activeRoomId) || existsAfter(/databases/$(database)/documents/rooms/$(incoming().activeRoomId)/members/$(request.auth.uid)));
+
+      allow delete: if false;
+    }
+
+    // --- Shared 2-Member Chat Rooms (Fixed Host r25427467@gmail.com) ---
+    match /rooms/{roomId} {
+      allow get: if isSignedIn()
+        && isValidId(roomId)
+        && (
+          isHostEmail()
+          || resource == null
+          || existing().guestId == request.auth.uid
+          || isRoomMember(roomId)
+        );
+
+      allow list: if isHostEmail() && existing().hostEmail == 'r25427467@gmail.com';
+
+      allow create: if isSignedIn()
+        && isValidId(roomId)
+        && isValidRoom(incoming())
+        && incoming().creatorId == request.auth.uid
+        && incoming().hostEmail == 'r25427467@gmail.com'
+        && !isHostEmail()
+        && incoming().guestId == request.auth.uid
+        && incoming().memberCount == 1
+        && incoming().maxMembers == 2
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid));
+
+      // Action: verified host atomically joins room OR existing member updates timestamp / own guestName
+      allow update: if isSignedIn()
+        && isValidId(roomId)
+        && isValidRoom(incoming())
+        && incoming().creatorId == existing().creatorId
+        && incoming().hostEmail == existing().hostEmail
+        && incoming().guestId == existing().guestId
+        && incoming().maxMembers == existing().maxMembers
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isHostEmail()
+            && existing().hostEmail == 'r25427467@gmail.com'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'updatedAt'])
+            && existing().memberCount < existing().maxMembers
+            && incoming().memberCount == existing().memberCount + 1
+            && !exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid))
+          )
+          || (
+            isRoomMember(roomId)
+            && incoming().memberCount == existing().memberCount
+            && incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt'])
+          )
+          || (
+            isRoomMember(roomId)
+            && incoming().memberCount == existing().memberCount
+            && incoming().diff(existing()).affectedKeys().hasOnly(['guestName', 'updatedAt'])
+          )
+        );
+
+      allow delete: if false;
+
+      // Room Membership Subcollection
+      match /members/{memberId} {
+        allow get: if isSignedIn()
+          && isValidId(roomId)
+          && isValidId(memberId)
+          && (
+            (request.auth.uid == memberId && (resource == null || existing().userId == request.auth.uid))
+            || isRoomMember(roomId)
+          );
+
+        allow list: if isRoomMember(roomId) && existing().roomId == roomId;
+
+        allow create: if isOwner(memberId)
+          && isValidId(roomId)
+          && isValidId(memberId)
+          && isValidRoomMember(incoming(), roomId, memberId)
+          && incoming().joinedAt == request.time
+          && (
+            (
+              !isHostEmail()
+              && incoming().role == 'member'
+              && !exists(/databases/$(database)/documents/rooms/$(roomId))
+              && existsAfter(/databases/$(database)/documents/rooms/$(roomId))
+              && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.creatorId == request.auth.uid
+              && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.guestId == request.auth.uid
+              && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.hostEmail == 'r25427467@gmail.com'
+              && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.memberCount == 1
+            )
+            || (
+              isHostEmail()
+              && incoming().role == 'owner'
+              && exists(/databases/$(database)/documents/rooms/$(roomId))
+              && get(/databases/$(database)/documents/rooms/$(roomId)).data.hostEmail == 'r25427467@gmail.com'
+              && get(/databases/$(database)/documents/rooms/$(roomId)).data.memberCount < get(/databases/$(database)/documents/rooms/$(roomId)).data.maxMembers
+              && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.memberCount == get(/databases/$(database)/documents/rooms/$(roomId)).data.memberCount + 1
+            )
+          );
+
+        // Action-based update: any room member may update name/avatar; only owner updates typing/presence
+        allow update: if isRoomMember(roomId)
+          && isValidId(roomId)
+          && isValidId(memberId)
+          && isValidRoomMember(incoming(), roomId, memberId)
+          && incoming().roomId == existing().roomId
+          && incoming().userId == existing().userId
+          && incoming().role == existing().role
+          && incoming().joinedAt == existing().joinedAt
+          && (
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarDataUrl', 'updatedAt'])
+              && incoming().updatedAt == request.time
+            )
+            || (
+              isOwner(memberId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['isTyping', 'typingUpdatedAt'])
+              && incoming().typingUpdatedAt == request.time
+            )
+            || (
+              isOwner(memberId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['isOnline', 'lastSeenAt'])
+              && incoming().lastSeenAt == request.time
+            )
+          );
+
+        allow delete: if false;
+      }
+
+      // Shared Real-Time Messages
+      match /messages/{messageId} {
+        allow get: if isRoomMember(roomId) && isValidId(roomId) && isValidId(messageId) && existing().roomId == roomId;
+
+        allow list: if isRoomMember(roomId);
+
+        allow create: if isRoomMember(roomId)
+          && isValidId(roomId)
+          && isValidId(messageId)
+          && isValidRoomMessage(incoming(), roomId)
+          && incoming().senderId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && !('ownerReaction' in incoming())
+          && !('memberReaction' in incoming())
+          && !('edited' in incoming())
+          && (
+            !('replyTo' in incoming())
+            || exists(/databases/$(database)/documents/rooms/$(roomId)/messages/$(incoming().replyTo.id))
+          )
+          && (
+            incoming().hasImage == false
+            || existsAfter(/databases/$(database)/documents/rooms/$(roomId)/messageMedia/$(messageId))
+          );
+
+        // Action-based update: edit own text message OR role-scoped emoji reaction
+        allow update: if isRoomMember(roomId)
+          && isValidId(roomId)
+          && isValidId(messageId)
+          && isValidRoomMessage(incoming(), roomId)
+          && incoming().roomId == existing().roomId
+          && incoming().senderId == existing().senderId
+          && incoming().senderName == existing().senderName
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (
+              existing().senderId == request.auth.uid
+              && incoming().edited == true
+              && incoming().diff(existing()).affectedKeys().hasOnly(['text', 'edited', 'updatedAt'])
+            )
+            || (isRoomOwner(roomId) && incoming().diff(existing()).affectedKeys().hasOnly(['ownerReaction', 'updatedAt']))
+            || (isRoomPartner(roomId) && incoming().diff(existing()).affectedKeys().hasOnly(['memberReaction', 'updatedAt']))
+          );
+
+        allow delete: if false;
+      }
+
+      // Shared Immutable Compressed Image Payloads
+      match /messageMedia/{messageId} {
+        allow get: if isRoomMember(roomId) && isValidId(roomId) && isValidId(messageId) && existing().roomId == roomId;
+
+        allow list: if isRoomMember(roomId) && existing().roomId == roomId;
+
+        allow create: if isRoomMember(roomId)
+          && isValidId(roomId)
+          && isValidId(messageId)
+          && isValidRoomMedia(incoming(), roomId, messageId)
+          && incoming().senderId == request.auth.uid
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/rooms/$(roomId)/messages/$(messageId))
+          && getAfter(/databases/$(database)/documents/rooms/$(roomId)/messages/$(messageId)).data.hasImage == true;
+
+        allow update: if false;
+        allow delete: if false;
+      }
+
+      // Shared Room Settings (theme wallpaper/scale and editable host profile alias)
+      match /settings/{settingId} {
+        allow get: if isRoomMember(roomId)
+          && isValidId(roomId)
+          && isValidId(settingId)
+          && settingId in ['theme', 'hostAlias'];
+
+        allow list: if false;
+
+        allow create: if isRoomMember(roomId)
+          && isValidId(roomId)
+          && isValidId(settingId)
+          && incoming().updatedAt == request.time
+          && (
+            (settingId == 'theme' && isValidRoomTheme(incoming(), roomId, settingId))
+            || (settingId == 'hostAlias' && isValidRoomProfileAlias(incoming(), roomId, settingId))
+          );
+
+        allow update: if isRoomMember(roomId)
+          && isValidId(roomId)
+          && isValidId(settingId)
+          && incoming().roomId == existing().roomId
+          && incoming().settingId == existing().settingId
+          && incoming().updatedAt == request.time
+          && (
+            (
+              settingId == 'theme'
+              && isValidRoomTheme(incoming(), roomId, settingId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['wallpaper', 'scale', 'updatedBy', 'updatedAt'])
+            )
+            || (
+              settingId == 'hostAlias'
+              && isValidRoomProfileAlias(incoming(), roomId, settingId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarDataUrl', 'updatedBy', 'updatedAt'])
+            )
+          );
+
+        allow delete: if false;
+      }
+    }
+
+    // --- Legacy Single-User Messages (Preserved) ---
+    match /users/{userId}/messages/{messageId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(messageId) && existing().ownerId == request.auth.uid;
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(messageId)
+        && isValidLegacyMessage(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && !('reaction' in incoming())
+        && (
+          !('replyTo' in incoming())
+          || exists(/databases/$(database)/documents/users/$(userId)/messages/$(incoming().replyTo.id))
+        )
+        && (
+          incoming().hasImage == false
+          || existsAfter(/databases/$(database)/documents/users/$(userId)/messageMedia/$(messageId))
+        );
+
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(messageId)
+        && isValidLegacyMessage(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['reaction', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    match /users/{userId}/messageMedia/{messageId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(messageId) && existing().ownerId == request.auth.uid;
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(messageId)
+        && isValidLegacyMedia(incoming(), userId, messageId)
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/users/$(userId)/messages/$(messageId))
+        && getAfter(/databases/$(database)/documents/users/$(userId)/messages/$(messageId)).data.hasImage == true;
+
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}
