@@ -1,6 +1,7 @@
 import {initializeApp} from 'firebase/app';
 import {
   browserLocalPersistence,
+  browserPopupRedirectResolver,
   GoogleAuthProvider,
   indexedDBLocalPersistence,
   initializeAuth,
@@ -27,6 +28,7 @@ function createAuth() {
 }
 
 export const auth = createAuth();
+export {browserPopupRedirectResolver};
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({prompt: 'select_account'});
 

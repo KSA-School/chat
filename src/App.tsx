@@ -60,6 +60,7 @@ import {
 import {
   ALLOWED_REACTIONS,
   auth,
+  browserPopupRedirectResolver,
   db,
   FIXED_HOST_EMAIL,
   googleProvider,
@@ -575,7 +576,7 @@ export default function App() {
     // A redirect returns to this page before the auth observer has necessarily
     // processed the Google result. Resolve it during startup without replacing
     // the observer, which remains the source of truth for session restoration.
-    void getRedirectResult(auth).catch((error: unknown) => {
+    void getRedirectResult(auth, browserPopupRedirectResolver).catch((error: unknown) => {
       if (cancelled) return;
       const code =
         error && typeof error === 'object' && 'code' in error
@@ -2192,7 +2193,7 @@ export default function App() {
     try {
       // Full-page redirect is more reliable than a popup on iOS Safari/mobile
       // Chrome, where popup and third-party storage policies are stricter.
-      await signInWithRedirect(auth, googleProvider);
+      await signInWithRedirect(auth, googleProvider, browserPopupRedirectResolver);
     } catch (error) {
       const code =
         error && typeof error === 'object' && 'code' in error
