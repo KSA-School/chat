@@ -577,17 +577,38 @@ export default function App() {
     // A redirect returns to this page before the auth observer has necessarily
     // processed the Google result. Resolve it during startup without replacing
     // the observer, which remains the source of truth for session restoration.
-    void getRedirectResult(auth, browserPopupRedirectResolver).catch((error: unknown) => {
-      if (cancelled) return;
-      const code =
-        error && typeof error === 'object' && 'code' in error
-          ? String((error as {code?: unknown}).code)
-          : '';
-      if (code) setAuthError('সাইন ইন করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।');
-    }).finally(() => {
-      redirectResultReady = true;
-      markAuthReady();
-    });
+    void getRedirectResult(auth, browserPopupRedirectResolver)
+      .then((result) => {
+        if (cancelled) return;
+        if (result?.user) {
+          setUser(result.user);
+          setAuthError(null);
+        }
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        const code =
+          error && typeof error === 'object' && 'code' in error
+            ? String((error as {code?: unknown}).code)
+            : '';
+        if (code) {
+          console.error('Redirect sign-in error:', code, error);
+          if (
+            code === 'auth/missing-initial-state' ||
+            code === 'auth/web-storage-unsupported'
+          ) {
+            setAuthError(
+              'ব্রাউজারে সেশন সংরক্ষণ করা যায়নি। Chrome-এর কুকি/স্টোরেজ চালু রেখে আবার চেষ্টা করুন।'
+            );
+          } else {
+            setAuthError('সাইন ইন করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।');
+          }
+        }
+      })
+      .finally(() => {
+        redirectResultReady = true;
+        markAuthReady();
+      });
 
     return () => {
       cancelled = true;
@@ -2192,20 +2213,30 @@ export default function App() {
     setIsSigningIn(true);
     setAuthError(null);
     try {
-      // With the default *.firebaseapp.com authDomain on Cloudflare, popup
-      // avoids the cross-site redirect helper storage problem. Redirect remains
-      // available in the explicit fallback below when a popup is blocked.
-      await signInWithPopup(auth, googleProvider, browserPopupRedirectResolver);
+      const result = await signInWithPopup(auth, googleProvider, browserPopupRedirectResolver);
+      if (result?.user) {
+        setUser(result.user);
+      }
     } catch (error) {
       const code =
         error && typeof error === 'object' && 'code' in error
           ? String((error as {code?: unknown}).code)
           : '';
-      if (code === 'auth/popup-blocked') {
-        await signInWithRedirect(auth, googleProvider, browserPopupRedirectResolver).catch(() => {});
-        return;
+      if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        try {
+          await signInWithRedirect(auth, googleProvider, browserPopupRedirectResolver);
+          return;
+        } catch (redirectError) {
+          console.error('Redirect sign-in launch error:', redirectError);
+          setAuthError('সাইন ইন পেজ খোলা যায়নি। আবার চেষ্টা করুন।');
+          return;
+        }
       }
-      if (code !== 'auth/popup-closed-by-user') {
+      if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+        console.error('Popup sign-in error:', code, error);
         setAuthError('সাইন ইন করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।');
       }
     } finally {
@@ -3045,8 +3076,34 @@ export default function App() {
     );
   }
 
+  // Wait neutrally while Firebase Auth restores session or processes redirect result
+  if (!authReady) {
+    return (
+      <div
+        className={`h-[100dvh] w-full flex flex-col items-center justify-center p-5 font-sans ${
+          darkMode ? 'bg-[#111B21] text-[#8696A0]' : 'bg-[#F4F5F7] text-[#6B7280]'
+        }`}
+      >
+        <div className="flex items-center gap-1.5" aria-label="লোড হচ্ছে">
+          <span
+            className="w-[7px] h-[7px] rounded-full bg-[#9CA3AF] animate-typing-dot"
+            style={{animationDelay: '0ms'}}
+          />
+          <span
+            className="w-[7px] h-[7px] rounded-full bg-[#9CA3AF] animate-typing-dot"
+            style={{animationDelay: '180ms'}}
+          />
+          <span
+            className="w-[7px] h-[7px] rounded-full bg-[#9CA3AF] animate-typing-dot"
+            style={{animationDelay: '360ms'}}
+          />
+        </div>
+      </div>
+    );
+  }
+
   // Show Google Sign-In only once auth confirms there is no active session
-  if (authReady && !user) {
+  if (!user) {
     return (
       <div
         className={`h-[100dvh] w-full flex items-center justify-center p-4 font-sans ${
